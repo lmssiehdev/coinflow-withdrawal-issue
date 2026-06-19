@@ -1,6 +1,7 @@
 {
   "expo": {
     "name": "coinflow-withdrawal-issue",
+    "owner": "lmssieh",
     "slug": "coinflow-withdrawal-issue",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +9,11 @@
     "scheme": "coinflowwithdrawalissue",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.crowdscard.dev",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +22,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.lmssieh.coinflowwithdrawalissue"
     },
     "web": {
       "output": "static",
@@ -25,6 +31,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-dev-client",
       [
         "expo-splash-screen",
         {
@@ -34,11 +41,18 @@
             "imageWidth": 76
           }
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "be6943aa-0007-4101-9348-810b66bcc10c"
+      }
     }
   }
 }

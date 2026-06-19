@@ -106,8 +106,8 @@ The repro is **1:1 on the WebView props + injected JS** (the hypothesis under te
 |---|---|---|---|
 | Page under test | hosted **payout** page (`payoutPageUrl`) | **deposit** Apple Pay form (`/form/...`) | Cannot mint payout URL w/o full auth; keep an env slot for a Coinflow-supplied payout URL |
 | Env / merchant | prod | **sandbox** | Accepted; verify sandbox merchant is Apple Pay-enabled |
-| Expo / RN / WebView | Expo 54 / RN 0.81.5 / webview ^13.15.0 | Expo 56 / RN 0.85 / Expo-56 webview | **Accepted confound.** Fallback: re-scaffold to match prod stack if Expo 56 doesn't reproduce |
-| Mounting context | `<Modal slide>` in `@gorhom/bottom-sheet` + gesture-handler 2.28 + reanimated 4.1 | `<Modal slide>` in `GestureHandlerRootView`; bottom-sheet + plain as toggles | **Replicated** (cheap, real suspect) |
+| Expo / RN / WebView | Expo 55 / RN 0.83.6 / webview 13.16.0 in `../crowncards-frontend` | Expo 55 / RN 0.83.6 / webview 13.16.0 | Aligned to the sibling frontend to reduce runtime stack drift |
+| Mounting context | `@lodev09/react-native-true-sheet` WebView sheet + gesture-handler 2.30 + reanimated 4.2 | `TrueSheet` + modal + plain toggles inside `GestureHandlerRootView` | Close to sibling sheet stack, with contrast modes retained |
 | User / session | real KYC'd user | dummy sandbox user | Accepted |
 
 The single most important caveat remains the **page under test**: we reproduce the deposit
@@ -155,7 +155,7 @@ JS bundle (zero extra networking setup).
 - On mount (and on "Reload URL"), fetch `/api/coinflow-url` → `url`.
 - **Mounting context mirrors production:** the WebView is rendered inside an RN
   `<Modal animationType="slide">`, and the app root is wrapped in `GestureHandlerRootView`.
-  A toggle switches the container between `Modal`, a `@gorhom/bottom-sheet`, and a plain `View`
+  A toggle switches the container between `Modal`, a `TrueSheet`, and a plain `View`
   so we can test whether a parent gesture responder is eating the Apple Pay tap.
 - Render one `<WebView source={{ uri: url }} {...derivedProps} />` inside that container.
 - **Control panel** (above or below the WebView):
@@ -184,10 +184,10 @@ Preset definitions (mirrors the table above):
 
 ### Dependency change
 
-- Add `react-native-webview` via `npx expo install` (Expo-56-compatible version). Production
-  uses `^13.15.0` on RN 0.81 — the version delta is the accepted confound noted in Fidelity.
-- `@gorhom/bottom-sheet` only if we wire the bottom-sheet container toggle (gesture-handler and
-  reanimated are already in the scaffold).
+- Add `react-native-webview` at the Expo-55-compatible `13.16.0` version used by
+  `../crowncards-frontend`.
+- Use `@lodev09/react-native-true-sheet@3.10.1` for the sheet container mode because that is
+  what `../crowncards-frontend` uses.
 
 ## Build / run requirements
 

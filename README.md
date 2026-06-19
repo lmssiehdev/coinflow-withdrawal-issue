@@ -1,56 +1,95 @@
-# Welcome to your Expo app 👋
+# Coinflow Apple Pay WebView Repro
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Minimal Expo 55 app for reproducing Coinflow Apple Pay tap behavior inside `react-native-webview` on iOS.
 
-## Get started
+The app mints a fresh Coinflow sandbox hosted Apple Pay form URL through an Expo Router API route, then loads it in a WebView harness with toggles for the production deposit and withdrawal WebView configurations.
 
-1. Install dependencies
+## Requirements
 
-   ```bash
-   npm install
-   ```
+- Bun
+- Xcode and iOS device tooling
+- A physical iPhone
+- A custom dev build, not Expo Go
+- Coinflow sandbox API key and merchant ID
+- A real card in Apple Wallet for sandbox Apple Pay testing. Coinflow sandbox Apple Pay does not use test card numbers, and the card is not charged.
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup
 
 ```bash
-npm run reset-project
+bun install
+cp .env.example .env
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Fill in:
 
-### Other setup steps
+```bash
+COINFLOW_API_KEY=
+COINFLOW_MERCHANT_ID=
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Optional overrides:
 
-## Learn more
+```bash
+COINFLOW_BLOCKCHAIN=solana
+COINFLOW_AMOUNT_CENTS=100
+COINFLOW_CURRENCY=USD
+COINFLOW_USER_ID=repro-user-1
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Run On iPhone
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+bunx expo prebuild
+bunx expo run:ios --device
+```
 
-## Join the community
+The app fetches `/api/coinflow-url` on mount. Use **Reload URL** whenever the Coinflow session expires.
 
-Join our community of developers creating universal apps.
+## Harness
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Presets:
+
+- **Frontend current:** current `../crowncards-frontend` WebView defaults: `TrueSheet`, disable-zoom injected JS, default media props, no RN loading state.
+- **Deposit:** `allowsInlineMediaPlayback=true`, black background injected JS, `mediaPlaybackRequiresUserAction=false`.
+- **Withdrawal:** `allowsInlineMediaPlayback=false`, disable-zoom injected JS, default `mediaPlaybackRequiresUserAction`.
+
+Container modes:
+
+- `modal`
+- `true-sheet`
+- `plain`
+
+The WebView remounts when relevant props change, and the event log captures `onMessage`, navigation URLs, WebView errors, and HTTP errors.
+
+## Fidelity To `../crowncards-frontend`
+
+This repo uses `../crowncards-frontend` as the current frontend reference where possible:
+
+- Expo, React Native, React, and `react-native-webview` are aligned with the sibling app's SDK 55 stack.
+- The sheet container uses `@lodev09/react-native-true-sheet@3.10.1`, matching the sibling app.
+- The **Frontend current** preset mirrors the sibling app's shared `WebView` wrapper defaults: `TrueSheet`, disable-zoom injected JS, `originWhitelist={["*"]}`, no `startInLoadingState`, and default media props.
+- The event log preserves the same raw-string/JSON parse visibility that matters for Coinflow messages.
+
+It is not a full 1:1 copy of the sibling app. It deliberately omits auth, TRPC, backend-generated payout URLs, bank linking, DOB/KYC gates, app styling, and the full cash-out state machine. The key remaining non-1:1 axis is the page under test: this repro mints a hosted deposit Apple Pay form, while the observed bug may live on a backend-generated payout page URL.
+
+For the closest page-level reproduction, set:
+
+```bash
+COINFLOW_PAYOUT_URL=https://...
+```
+
+When this is present, `/api/coinflow-url` returns that exact hosted payout page instead of minting the deposit Apple Pay form.
+
+## Known Limitation
+
+This repo loads the Coinflow deposit Apple Pay hosted form because the real withdrawal `payoutPageUrl` cannot be minted without the production auth, KYC, DOB, and bank-account stack. If withdrawal-style props do not break the deposit form, the likely next step is asking Coinflow for a sandbox payout URL to load in this same harness.
+
+## Verification
+
+```bash
+bun test src/lib/coinflow.test.ts
+bunx tsc --noEmit
+bun run lint
+```
+
+Automated tests cover the URL/session helper and request config parsing. Actual Apple Pay tap behavior must be verified manually on a physical iPhone dev build.
