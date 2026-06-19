@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   buildApplePayUrl,
+  buildWithdrawBankLinkUrl,
   createCoinflowApplePayUrl,
+  createCoinflowWithdrawBankLinkUrl,
   readCoinflowRequestConfig,
   type CoinflowSession,
 } from './coinflow';
@@ -121,5 +123,73 @@ describe('Coinflow URL helpers', () => {
     });
     expect(url).toContain('sessionKey=session-123');
     expect(url).toContain('jwtToken=jwt-456');
+  });
+
+  test('builds a sandbox withdraw bank-link URL that matches the backend flow', () => {
+    const url = buildWithdrawBankLinkUrl(
+      {
+        apiKey: 'secret',
+        merchantId: 'merchant-abc',
+        env: 'sandbox',
+        blockchain: 'solana',
+        amountCents: 100,
+        currency: 'USD',
+        userId: 'repro-user-1',
+      },
+      'session-123',
+      'coinflowwithdrawalissue://cash-out?bank_link=success',
+    );
+
+    expect(url).toStartWith('https://sandbox.coinflow.cash/solana/withdraw/merchant-abc?');
+
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get('sessionKey')).toBe('session-123');
+    expect(parsed.searchParams.get('allowedWithdrawSpeeds')).toBe('standard,same_day,card');
+    expect(parsed.searchParams.get('bankAccountLinkRedirect')).toBe(
+      'coinflowwithdrawalissue://cash-out?bank_link=success',
+    );
+  });
+
+  test('creates a withdraw bank-link URL using only the session-key endpoint', async () => {
+    const calls: { url: string; method: string | undefined; headers: Record<string, string> }[] = [];
+    const fetcher = async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({
+        url,
+        method: init?.method,
+        headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      });
+
+      return Response.json({ key: 'session-123' });
+    };
+
+    const url = await createCoinflowWithdrawBankLinkUrl(
+      {
+        apiKey: 'secret',
+        merchantId: 'merchant-abc',
+        env: 'sandbox',
+        blockchain: 'solana',
+        amountCents: 100,
+        currency: 'USD',
+        userId: 'repro-user-1',
+      },
+      'coinflowwithdrawalissue://cash-out?bank_link=success',
+      fetcher,
+    );
+
+    expect(calls).toEqual([
+      {
+        url: 'https://api-sandbox.coinflow.cash/api/auth/session-key',
+        method: 'GET',
+        headers: {
+          accept: 'application/json',
+          authorization: 'secret',
+          'x-coinflow-auth-user-id': 'repro-user-1',
+        },
+      },
+    ]);
+    expect(url).toContain('/solana/withdraw/merchant-abc?');
+    expect(url).toContain('sessionKey=session-123');
+    expect(url).toContain('allowedWithdrawSpeeds=standard%2Csame_day%2Ccard');
   });
 });

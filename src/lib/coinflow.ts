@@ -98,6 +98,25 @@ export function buildApplePayUrl(config: CoinflowRequestConfig, session: Coinflo
   return url.toString();
 }
 
+export function buildWithdrawBankLinkUrl(
+  config: CoinflowRequestConfig,
+  sessionKey: string,
+  redirectUrl?: string | null,
+) {
+  const url = new URL(
+    `/${encodeURIComponent(config.blockchain)}/withdraw/${encodeURIComponent(config.merchantId)}`,
+    getFormBase(config.env),
+  );
+
+  url.searchParams.set('sessionKey', sessionKey);
+  url.searchParams.set('allowedWithdrawSpeeds', 'standard,same_day,card');
+  if (redirectUrl) {
+    url.searchParams.set('bankAccountLinkRedirect', redirectUrl);
+  }
+
+  return url.toString();
+}
+
 async function readJsonResponse(response: Response) {
   const text = await response.text();
   if (!text) {
@@ -183,4 +202,29 @@ export async function createCoinflowApplePayUrl(config: CoinflowRequestConfig, f
     jwtToken,
     userId: config.userId,
   });
+}
+
+export async function createCoinflowWithdrawBankLinkUrl(
+  config: CoinflowRequestConfig,
+  redirectUrl?: string | null,
+  fetcher: Fetcher = fetch,
+) {
+  const sessionResponse = await requestCoinflowJson<{ key?: string; sessionKey?: string }>(
+    config,
+    '/auth/session-key',
+    {
+      method: 'GET',
+      headers: {
+        accept: 'application/json',
+        'x-coinflow-auth-user-id': config.userId,
+      },
+    },
+    fetcher,
+  );
+  const sessionKey = sessionResponse.key ?? sessionResponse.sessionKey;
+  if (!sessionKey) {
+    throw new CoinflowApiError('Coinflow session-key response did not include key', 200, sessionResponse);
+  }
+
+  return buildWithdrawBankLinkUrl(config, sessionKey, redirectUrl);
 }

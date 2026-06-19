@@ -1,19 +1,25 @@
 import {
   CoinflowApiError,
-  createCoinflowApplePayUrl,
+  createCoinflowWithdrawBankLinkUrl,
   readCoinflowRequestConfig,
 } from '@/lib/coinflow';
 
 export async function GET(request: Request) {
   try {
+    const requestUrl = new URL(request.url);
+
     if (process.env.COINFLOW_PAYOUT_URL) {
       return Response.json({ url: process.env.COINFLOW_PAYOUT_URL, source: 'COINFLOW_PAYOUT_URL' });
     }
 
-    const config = readCoinflowRequestConfig(new URL(request.url));
-    const url = await createCoinflowApplePayUrl(config);
+    const config = readCoinflowRequestConfig(requestUrl);
+    const redirectUrl =
+      requestUrl.searchParams.get('redirectUrl') ??
+      process.env.COINFLOW_BANK_LINK_REDIRECT_URL ??
+      'coinflowwithdrawalissue://cash-out?bank_link=success';
+    const url = await createCoinflowWithdrawBankLinkUrl(config, redirectUrl);
 
-    return Response.json({ url, source: 'minted-deposit-apple-pay-form' });
+    return Response.json({ url, source: 'minted-coinflow-withdraw-url' });
   } catch (error) {
     if (error instanceof CoinflowApiError) {
       return Response.json(
