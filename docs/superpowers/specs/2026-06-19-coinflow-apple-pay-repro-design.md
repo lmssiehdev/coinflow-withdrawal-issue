@@ -97,6 +97,23 @@ tap. If this is the cause, it is Coinflow-side and the repro is the bug report.
 - Production Coinflow env (sandbox only).
 - Persisting results, analytics, or any backend beyond the token endpoint.
 
+## Fidelity & divergences from production
+
+The repro is **1:1 on the WebView props + injected JS** (the hypothesis under test). It is
+**not** 1:1 on these axes — each is documented so a non-repro result can't be misread:
+
+| Axis | Production (`crowncards`) | Repro | How we handle it |
+|---|---|---|---|
+| Page under test | hosted **payout** page (`payoutPageUrl`) | **deposit** Apple Pay form (`/form/...`) | Cannot mint payout URL w/o full auth; keep an env slot for a Coinflow-supplied payout URL |
+| Env / merchant | prod | **sandbox** | Accepted; verify sandbox merchant is Apple Pay-enabled |
+| Expo / RN / WebView | Expo 54 / RN 0.81.5 / webview ^13.15.0 | Expo 56 / RN 0.85 / Expo-56 webview | **Accepted confound.** Fallback: re-scaffold to match prod stack if Expo 56 doesn't reproduce |
+| Mounting context | `<Modal slide>` in `@gorhom/bottom-sheet` + gesture-handler 2.28 + reanimated 4.1 | `<Modal slide>` in `GestureHandlerRootView`; bottom-sheet + plain as toggles | **Replicated** (cheap, real suspect) |
+| User / session | real KYC'd user | dummy sandbox user | Accepted |
+
+The single most important caveat remains the **page under test**: we reproduce the deposit
+Apple Pay form with withdrawal-style config, not the literal payout page. See "Known
+limitation" above.
+
 ## Architecture
 
 ```
@@ -136,7 +153,11 @@ JS bundle (zero extra networking setup).
 ### Component 2 — Toggle harness screen: `src/app/index.tsx`
 
 - On mount (and on "Reload URL"), fetch `/api/coinflow-url` → `url`.
-- Render one `<WebView source={{ uri: url }} {...derivedProps} />`.
+- **Mounting context mirrors production:** the WebView is rendered inside an RN
+  `<Modal animationType="slide">`, and the app root is wrapped in `GestureHandlerRootView`.
+  A toggle switches the container between `Modal`, a `@gorhom/bottom-sheet`, and a plain `View`
+  so we can test whether a parent gesture responder is eating the Apple Pay tap.
+- Render one `<WebView source={{ uri: url }} {...derivedProps} />` inside that container.
 - **Control panel** (above or below the WebView):
   - Switch: `allowsInlineMediaPlayback`
   - Segmented: injected JS = `none` / `black-bg` / `DISABLE_ZOOM_JS`
@@ -163,7 +184,10 @@ Preset definitions (mirrors the table above):
 
 ### Dependency change
 
-- Add `react-native-webview` (the only new native dependency).
+- Add `react-native-webview` via `npx expo install` (Expo-56-compatible version). Production
+  uses `^13.15.0` on RN 0.81 — the version delta is the accepted confound noted in Fidelity.
+- `@gorhom/bottom-sheet` only if we wire the bottom-sheet container toggle (gesture-handler and
+  reanimated are already in the scaffold).
 
 ## Build / run requirements
 
