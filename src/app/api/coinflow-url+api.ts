@@ -8,10 +8,6 @@ export async function GET(request: Request) {
   try {
     const requestUrl = new URL(request.url);
 
-    if (process.env.COINFLOW_PAYOUT_URL) {
-      return Response.json({ url: process.env.COINFLOW_PAYOUT_URL, source: 'COINFLOW_PAYOUT_URL' });
-    }
-
     const config = readCoinflowRequestConfig(requestUrl);
     const redirectUrl =
       requestUrl.searchParams.get('redirectUrl') ??

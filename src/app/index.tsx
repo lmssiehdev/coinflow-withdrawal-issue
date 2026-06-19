@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +18,7 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react
 type InjectedMode = 'none' | 'black-bg' | 'disable-zoom';
 type ContainerMode = 'modal' | 'true-sheet' | 'plain';
 type MediaRequiresUserAction = 'default' | 'true' | 'false';
-type PayoutMethodId = 'bank' | 'card' | 'paypal' | 'venmo';
+type PayoutMethodId = 'bank' | 'card' | 'venmo';
 
 type HarnessState = {
   allowsInlineMediaPlayback: boolean;
@@ -66,16 +65,14 @@ const currentFrontendPreset: HarnessState = {
 
 const payoutMethods: { id: PayoutMethodId; title: string; subtitle: string }[] = [
   { id: 'bank', title: 'Bank Account', subtitle: '2 - 5 Business days' },
-  { id: 'paypal', title: 'PayPal Account', subtitle: 'Within minutes' },
   { id: 'venmo', title: 'Venmo Account', subtitle: 'Within minutes' },
   { id: 'card', title: 'Debit / Credit card', subtitle: 'Instant transfer' },
 ];
 
-const methodTitle: Record<PayoutMethodId, string> = {
-  bank: 'Add your email',
-  card: 'Withdraw to debit card',
-  paypal: 'Withdraw to PayPal',
-  venmo: 'Withdraw to Venmo',
+const methodDestination: Record<PayoutMethodId, string> = {
+  bank: 'Bank transfer',
+  card: 'Debit / Credit card',
+  venmo: 'Venmo Account',
 };
 
 function messageMethod(data: string): string {
@@ -182,24 +179,15 @@ function SwitchRow({
 export default function ReproScreen() {
   const insets = useSafeAreaInsets();
   const trueSheetRef = useRef<TrueSheet>(null);
-  const methodSheetRef = useRef<TrueSheet>(null);
   const [state, setState] = useState<HarnessState>(withdrawalPreset);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [selectedMethodId, setSelectedMethodId] = useState<PayoutMethodId | null>(null);
-  const [sheetMethod, setSheetMethod] = useState<PayoutMethodId>('card');
   const [payoutDestination, setPayoutDestination] = useState<string | null>(null);
-  const [cardNumber, setCardNumber] = useState('');
-  const [expiration, setExpiration] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [emailConfirm, setEmailConfirm] = useState('');
-  const [venmoAccount, setVenmoAccount] = useState('');
-  const [venmoAccountConfirm, setVenmoAccountConfirm] = useState('');
 
   const appendLog = useCallback((label: string, detail: unknown) => {
     setLogs((current) => [
@@ -293,60 +281,9 @@ export default function ReproScreen() {
     return () => clearTimeout(timeout);
   }, [state.containerMode, url]);
 
-  const methodInputValid = useMemo(() => {
-    if (sheetMethod === 'bank') {
-      const trimmed = email.trim();
-      return trimmed.length > 0 && trimmed === emailConfirm.trim() && trimmed.includes('@');
-    }
-    if (sheetMethod === 'card') {
-      return (
-        cardNumber.trim().length > 0 &&
-        expiration.trim().length > 0 &&
-        firstName.trim().length > 0 &&
-        lastName.trim().length > 0
-      );
-    }
-    if (sheetMethod === 'paypal') {
-      const trimmed = email.trim();
-      return trimmed.length > 0 && trimmed === emailConfirm.trim() && trimmed.includes('@');
-    }
-    return venmoAccount.trim().length > 0 && venmoAccount.trim() === venmoAccountConfirm.trim();
-  }, [
-    sheetMethod,
-    cardNumber,
-    expiration,
-    firstName,
-    lastName,
-    email,
-    emailConfirm,
-    venmoAccount,
-    venmoAccountConfirm,
-  ]);
-
   const handleSelectMethod = (id: PayoutMethodId) => {
-    setSheetMethod(id);
-    if (id === 'bank') {
-      setSelectedMethodId(id);
-      setPayoutDestination('Bank transfer');
-      void methodSheetRef.current?.present();
-      return;
-    }
-    void methodSheetRef.current?.present();
-  };
-
-  const handleSubmitMethod = () => {
-    if (!methodInputValid) return;
-    setSelectedMethodId(sheetMethod);
-    if (sheetMethod === 'card') {
-      setPayoutDestination(`Card ending ${cardNumber.trim().slice(-4) || '0000'}`);
-    } else if (sheetMethod === 'paypal') {
-      setPayoutDestination(email.trim());
-    } else if (sheetMethod === 'venmo') {
-      setPayoutDestination(venmoAccount.trim());
-    } else {
-      setPayoutDestination(email.trim());
-    }
-    void methodSheetRef.current?.dismiss();
+    setSelectedMethodId(id);
+    setPayoutDestination(methodDestination[id]);
   };
 
   const handleContinueWithdrawal = () => {
@@ -406,6 +343,35 @@ export default function ReproScreen() {
     </View>
   );
 
+  if (showDiagnostics) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Event Log</Text>
+            <Text style={styles.subtitle}>WebView diagnostics</Text>
+          </View>
+          <ControlButton label="Back" onPress={() => setShowDiagnostics(false)} />
+        </View>
+
+        <View style={styles.logPanelFull}>
+          <View style={styles.logHeader}>
+            <Text style={styles.groupTitle}>Events</Text>
+            <ControlButton label="Clear" onPress={() => setLogs([])} />
+          </View>
+          <ScrollView>
+            {logs.map((entry) => (
+              <View key={entry.id} style={styles.logEntry}>
+                <Text style={styles.logLabel}>{entry.label}</Text>
+                <Text style={styles.logDetail}>{entry.detail}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
@@ -413,7 +379,10 @@ export default function ReproScreen() {
           <Text style={styles.title}>Cash Out</Text>
           <Text style={styles.subtitle}>Coinflow withdrawal WebView repro</Text>
         </View>
-        <ControlButton label="Reload URL" onPress={loadUrl} />
+        <View style={styles.headerActions}>
+          <ControlButton label="Event Log" onPress={() => setShowDiagnostics(true)} />
+          <ControlButton label="Reload URL" onPress={loadUrl} />
+        </View>
       </View>
 
       <ScrollView style={styles.controls} contentContainerStyle={styles.controlsContent}>
@@ -466,7 +435,7 @@ export default function ReproScreen() {
               (!selectedMethodId || loading) && styles.primaryButtonDisabled,
               pressed && selectedMethodId && styles.buttonPressed,
             ]}>
-            <Text style={styles.primaryButtonText}>{loading ? 'Opening link...' : 'Continue'}</Text>
+            <Text style={styles.primaryButtonText}>{loading ? 'Opening withdrawal...' : 'Withdraw'}</Text>
           </Pressable>
         </View>
 
@@ -565,119 +534,10 @@ export default function ReproScreen() {
           </View>
           <View style={styles.trueSheetFrame}>{webView}</View>
         </TrueSheet>
-      ) : (
+      ) : url ? (
         <View style={styles.inlineFrame}>{webView}</View>
-      )}
+      ) : null}
 
-      <View style={styles.logPanel}>
-        <View style={styles.logHeader}>
-          <Text style={styles.groupTitle}>Event Log</Text>
-          <ControlButton label="Clear" onPress={() => setLogs([])} />
-        </View>
-        <ScrollView>
-          {logs.map((entry) => (
-            <View key={entry.id} style={styles.logEntry}>
-              <Text style={styles.logLabel}>{entry.label}</Text>
-              <Text style={styles.logDetail}>{entry.detail}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      </View>
-
-      <TrueSheet ref={methodSheetRef} detents={['auto']} cornerRadius={18}>
-        <Pressable style={styles.inputSheet} accessible={false}>
-          <Text style={styles.sheetTitle}>{methodTitle[sheetMethod]}</Text>
-          {sheetMethod === 'card' ? (
-            <>
-              <TextInput
-                placeholder="Debit Card Number"
-                keyboardType="number-pad"
-                value={cardNumber}
-                onChangeText={setCardNumber}
-                style={styles.input}
-              />
-              <TextInput
-                placeholder="Expiration Date"
-                keyboardType="numbers-and-punctuation"
-                value={expiration}
-                onChangeText={setExpiration}
-                style={styles.input}
-              />
-              <View style={styles.inputRow}>
-                <TextInput
-                  placeholder="First Name"
-                  autoCapitalize="words"
-                  value={firstName}
-                  onChangeText={setFirstName}
-                  style={[styles.input, styles.inputHalf]}
-                />
-                <TextInput
-                  placeholder="Last Name"
-                  autoCapitalize="words"
-                  value={lastName}
-                  onChangeText={setLastName}
-                  style={[styles.input, styles.inputHalf]}
-                />
-              </View>
-            </>
-          ) : null}
-          {sheetMethod === 'paypal' || sheetMethod === 'bank' ? (
-            <>
-              <Text style={styles.sheetSubtitle}>
-                {sheetMethod === 'bank'
-                  ? 'We need a valid email to send your payout receipt.'
-                  : 'Enter the PayPal email for this payout.'}
-              </Text>
-              <TextInput
-                placeholder={sheetMethod === 'bank' ? 'Email Address' : 'Your PayPal Email Address'}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                value={email}
-                onChangeText={setEmail}
-                style={styles.input}
-              />
-              <TextInput
-                placeholder="Re-enter Email Address"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={emailConfirm}
-                onChangeText={setEmailConfirm}
-                style={styles.input}
-              />
-            </>
-          ) : null}
-          {sheetMethod === 'venmo' ? (
-            <>
-              <TextInput
-                placeholder="Your Venmo Account"
-                autoCapitalize="none"
-                value={venmoAccount}
-                onChangeText={setVenmoAccount}
-                style={styles.input}
-              />
-              <TextInput
-                placeholder="Re-enter Venmo Account"
-                autoCapitalize="none"
-                value={venmoAccountConfirm}
-                onChangeText={setVenmoAccountConfirm}
-                style={styles.input}
-              />
-            </>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={!methodInputValid}
-            onPress={handleSubmitMethod}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              !methodInputValid && styles.primaryButtonDisabled,
-              pressed && methodInputValid && styles.buttonPressed,
-            ]}>
-            <Text style={styles.primaryButtonText}>Continue</Text>
-          </Pressable>
-        </Pressable>
-      </TrueSheet>
     </SafeAreaView>
   );
 }
@@ -695,6 +555,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  headerActions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'flex-end',
+  },
   title: {
     color: '#172033',
     fontSize: 22,
@@ -706,12 +573,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   controls: {
-    flexGrow: 0,
-    maxHeight: 300,
+    flex: 1,
   },
   controlsContent: {
     gap: 10,
-    paddingBottom: 4,
+    paddingBottom: 16,
   },
   group: {
     backgroundColor: '#fff',
@@ -865,7 +731,7 @@ const styles = StyleSheet.create({
     borderColor: '#d8dde8',
     borderRadius: 8,
     borderWidth: 1,
-    flex: 1,
+    height: 360,
     overflow: 'hidden',
   },
   modalSafeArea: {
@@ -916,39 +782,6 @@ const styles = StyleSheet.create({
   webView: {
     flex: 1,
   },
-  inputSheet: {
-    gap: 14,
-    paddingBottom: 18,
-    paddingHorizontal: 16,
-    paddingTop: 22,
-  },
-  sheetTitle: {
-    color: '#172033',
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  sheetSubtitle: {
-    color: '#5c667a',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  input: {
-    backgroundColor: '#f8fafc',
-    borderColor: '#cfd6e3',
-    borderRadius: 8,
-    borderWidth: 1,
-    color: '#172033',
-    fontSize: 15,
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  inputHalf: {
-    flex: 1,
-  },
   emptyState: {
     alignItems: 'center',
     flex: 1,
@@ -958,13 +791,12 @@ const styles = StyleSheet.create({
     color: '#5c667a',
     fontSize: 13,
   },
-  logPanel: {
+  logPanelFull: {
     backgroundColor: '#fff',
     borderColor: '#d8dde8',
     borderRadius: 8,
     borderWidth: 1,
-    flexBasis: 180,
-    flexGrow: 0,
+    flex: 1,
     padding: 10,
   },
   logHeader: {

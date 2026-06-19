@@ -10,12 +10,6 @@ export type CoinflowRequestConfig = {
   userId: string;
 };
 
-export type CoinflowSession = {
-  sessionKey: string;
-  jwtToken: string;
-  userId: string;
-};
-
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class CoinflowApiError extends Error {
@@ -83,21 +77,6 @@ export function readCoinflowRequestConfig(url: URL): CoinflowRequestConfig {
   };
 }
 
-export function buildApplePayUrl(config: CoinflowRequestConfig, session: CoinflowSession) {
-  const url = new URL(
-    `/form/${encodeURIComponent(config.blockchain)}/apple-pay/${encodeURIComponent(config.merchantId)}`,
-    getFormBase(config.env),
-  );
-
-  url.searchParams.set('sessionKey', session.sessionKey);
-  url.searchParams.set('jwtToken', session.jwtToken);
-  url.searchParams.set('amount', String(config.amountCents));
-  url.searchParams.set('currency', config.currency);
-  url.searchParams.set('userId', session.userId);
-
-  return url.toString();
-}
-
 export function buildWithdrawBankLinkUrl(
   config: CoinflowRequestConfig,
   sessionKey: string,
@@ -150,58 +129,6 @@ async function requestCoinflowJson<T>(
   }
 
   return data as T;
-}
-
-export async function createCoinflowApplePayUrl(config: CoinflowRequestConfig, fetcher: Fetcher = fetch) {
-  const sessionResponse = await requestCoinflowJson<{ key?: string; sessionKey?: string }>(
-    config,
-    '/auth/session-key',
-    {
-      method: 'GET',
-      headers: {
-        accept: 'application/json',
-        'x-coinflow-auth-user-id': config.userId,
-      },
-    },
-    fetcher,
-  );
-  const sessionKey = sessionResponse.key ?? sessionResponse.sessionKey;
-  if (!sessionKey) {
-    throw new CoinflowApiError('Coinflow session-key response did not include key', 200, sessionResponse);
-  }
-
-  const jwtResponse = await requestCoinflowJson<{ checkoutJwtToken?: string; jwtToken?: string }>(
-    config,
-    '/checkout/jwt-token',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        userId: config.userId,
-        sessionKey,
-        merchantId: config.merchantId,
-        subtotal: {
-          cents: config.amountCents,
-          currency: config.currency,
-        },
-        includeApiKey: true,
-        blockchain: config.blockchain,
-      }),
-    },
-    fetcher,
-  );
-  const jwtToken = jwtResponse.checkoutJwtToken ?? jwtResponse.jwtToken;
-  if (!jwtToken) {
-    throw new CoinflowApiError('Coinflow checkout JWT response did not include checkoutJwtToken', 200, jwtResponse);
-  }
-
-  return buildApplePayUrl(config, {
-    sessionKey,
-    jwtToken,
-    userId: config.userId,
-  });
 }
 
 export async function createCoinflowWithdrawBankLinkUrl(
