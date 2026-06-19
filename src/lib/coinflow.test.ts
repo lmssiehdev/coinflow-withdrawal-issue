@@ -66,18 +66,23 @@ describe('Coinflow URL helpers', () => {
     }
   });
 
-  test('creates a URL by calling session-key then checkout JWT endpoints', async () => {
-    const calls: { url: string; body: unknown }[] = [];
+  test('creates a URL by calling documented session-key then checkout JWT endpoints', async () => {
+    const calls: { url: string; method: string | undefined; headers: Record<string, string>; body: unknown }[] = [];
     const fetcher = async (input: URL | RequestInfo, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      calls.push({
+        url,
+        method: init?.method,
+        headers: Object.fromEntries(new Headers(init?.headers).entries()),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
 
       if (url.endsWith('/auth/session-key')) {
-        return Response.json({ sessionKey: 'session-123' });
+        return Response.json({ key: 'session-123' });
       }
 
       if (url.endsWith('/checkout/jwt-token')) {
-        return Response.json({ jwtToken: 'jwt-456' });
+        return Response.json({ checkoutJwtToken: 'jwt-456' });
       }
 
       return Response.json({ error: 'unexpected URL' }, { status: 500 });
@@ -97,11 +102,18 @@ describe('Coinflow URL helpers', () => {
     );
 
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toEqual({
+    expect(calls[0]).toMatchObject({
       url: 'https://api-sandbox.coinflow.cash/api/auth/session-key',
-      body: { userId: 'repro-user-1' },
+      method: 'GET',
+      body: undefined,
+      headers: {
+        authorization: 'secret',
+        'x-coinflow-auth-user-id': 'repro-user-1',
+      },
     });
     expect(calls[1].url).toBe('https://api-sandbox.coinflow.cash/api/checkout/jwt-token');
+    expect(calls[1].method).toBe('POST');
+    expect(calls[1].headers.authorization).toBe('secret');
     expect(calls[1].body).toMatchObject({
       userId: 'repro-user-1',
       includeApiKey: true,

@@ -12,7 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 
 type InjectedMode = 'none' | 'black-bg' | 'disable-zoom';
@@ -146,12 +146,13 @@ function SwitchRow({
 }
 
 export default function ReproScreen() {
+  const insets = useSafeAreaInsets();
   const trueSheetRef = useRef<TrueSheet>(null);
   const [state, setState] = useState<HarnessState>(withdrawalPreset);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const appendLog = useCallback((label: string, detail: unknown) => {
@@ -257,7 +258,14 @@ export default function ReproScreen() {
     />
   ) : (
     <View style={styles.emptyState}>
-      {loading ? <ActivityIndicator /> : <Text style={styles.mutedText}>No Coinflow URL loaded</Text>}
+      {loading ? (
+        <ActivityIndicator />
+      ) : (
+        <>
+          <Text style={styles.mutedText}>No Coinflow URL loaded</Text>
+          <ControlButton label="Reload URL" onPress={loadUrl} />
+        </>
+      )}
     </View>
   );
 
@@ -340,13 +348,20 @@ export default function ReproScreen() {
         <>
           <ControlButton label={visible ? 'Hide WebView' : 'Show WebView'} onPress={() => setVisible((value) => !value)} />
           <Modal animationType="slide" visible={visible} onRequestClose={() => setVisible(false)}>
-            <SafeAreaView style={styles.modalSafeArea}>
+            <View
+              style={[
+                styles.modalSafeArea,
+                {
+                  paddingTop: insets.top,
+                  paddingBottom: insets.bottom,
+                },
+              ]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Coinflow WebView</Text>
                 <ControlButton label="Close" onPress={() => setVisible(false)} />
               </View>
               <View style={styles.webViewFrame}>{webView}</View>
-            </SafeAreaView>
+            </View>
           </Modal>
         </>
       ) : state.containerMode === 'true-sheet' ? (

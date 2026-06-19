@@ -111,19 +111,18 @@ async function readJsonResponse(response: Response) {
   }
 }
 
-async function postCoinflowJson<T>(
+async function requestCoinflowJson<T>(
   config: CoinflowRequestConfig,
   path: string,
-  body: unknown,
+  init: RequestInit,
   fetcher: Fetcher,
 ): Promise<T> {
   const response = await fetcher(`${getApiBase(config.env)}${path}`, {
-    method: 'POST',
+    ...init,
     headers: {
-      'Content-Type': 'application/json',
       Authorization: config.apiKey,
+      ...init.headers,
     },
-    body: JSON.stringify(body),
   });
   const data = await readJsonResponse(response);
 
@@ -135,35 +134,48 @@ async function postCoinflowJson<T>(
 }
 
 export async function createCoinflowApplePayUrl(config: CoinflowRequestConfig, fetcher: Fetcher = fetch) {
-  const sessionResponse = await postCoinflowJson<{ sessionKey?: string }>(
+  const sessionResponse = await requestCoinflowJson<{ key?: string; sessionKey?: string }>(
     config,
     '/auth/session-key',
-    { userId: config.userId },
-    fetcher,
-  );
-  const sessionKey = sessionResponse.sessionKey;
-  if (!sessionKey) {
-    throw new CoinflowApiError('Coinflow session-key response did not include sessionKey', 200, sessionResponse);
-  }
-
-  const jwtResponse = await postCoinflowJson<{ jwtToken?: string }>(
-    config,
-    '/checkout/jwt-token',
     {
-      userId: config.userId,
-      sessionKey,
-      merchantId: config.merchantId,
-      subtotal: {
-        cents: config.amountCents,
-        currency: config.currency,
+      method: 'GET',
+      headers: {
+        accept: 'application/json',
+        'x-coinflow-auth-user-id': config.userId,
       },
-      includeApiKey: true,
     },
     fetcher,
   );
-  const jwtToken = jwtResponse.jwtToken;
+  const sessionKey = sessionResponse.key ?? sessionResponse.sessionKey;
+  if (!sessionKey) {
+    throw new CoinflowApiError('Coinflow session-key response did not include key', 200, sessionResponse);
+  }
+
+  const jwtResponse = await requestCoinflowJson<{ checkoutJwtToken?: string; jwtToken?: string }>(
+    config,
+    '/checkout/jwt-token',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        userId: config.userId,
+        sessionKey,
+        merchantId: config.merchantId,
+        subtotal: {
+          cents: config.amountCents,
+          currency: config.currency,
+        },
+        includeApiKey: true,
+        blockchain: config.blockchain,
+      }),
+    },
+    fetcher,
+  );
+  const jwtToken = jwtResponse.checkoutJwtToken ?? jwtResponse.jwtToken;
   if (!jwtToken) {
-    throw new CoinflowApiError('Coinflow checkout JWT response did not include jwtToken', 200, jwtResponse);
+    throw new CoinflowApiError('Coinflow checkout JWT response did not include checkoutJwtToken', 200, jwtResponse);
   }
 
   return buildApplePayUrl(config, {
