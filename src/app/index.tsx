@@ -18,7 +18,7 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react
 type InjectedMode = 'none' | 'black-bg' | 'disable-zoom';
 type ContainerMode = 'modal' | 'true-sheet' | 'plain';
 type MediaRequiresUserAction = 'default' | 'true' | 'false';
-type PayoutMethodId = 'bank' | 'card' | 'venmo';
+type PayoutMethodId = 'bank';
 
 type HarnessState = {
   allowsInlineMediaPlayback: boolean;
@@ -47,15 +47,7 @@ m.content = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable
 true;
 `;
 
-const withdrawalPreset: HarnessState = {
-  allowsInlineMediaPlayback: false,
-  injectedMode: 'disable-zoom',
-  mediaPlaybackRequiresUserAction: 'default',
-  containerMode: 'modal',
-  startInLoadingState: true,
-};
-
-const currentFrontendPreset: HarnessState = {
+const webViewPreset: HarnessState = {
   allowsInlineMediaPlayback: false,
   injectedMode: 'disable-zoom',
   mediaPlaybackRequiresUserAction: 'default',
@@ -65,15 +57,11 @@ const currentFrontendPreset: HarnessState = {
 
 const payoutMethods: { id: PayoutMethodId; title: string; subtitle: string }[] = [
   { id: 'bank', title: 'Bank Account', subtitle: '2 - 5 Business days' },
-  { id: 'venmo', title: 'Venmo Account', subtitle: 'Within minutes' },
-  { id: 'card', title: 'Debit / Credit card', subtitle: 'Instant transfer' },
 ];
 
-const methodDestination: Record<PayoutMethodId, string> = {
-  bank: 'Bank transfer',
-  card: 'Debit / Credit card',
-  venmo: 'Venmo Account',
-};
+function createReproUserId() {
+  return `repro-user-${Date.now().toString(36)}`;
+}
 
 function messageMethod(data: string): string {
   try {
@@ -179,15 +167,16 @@ function SwitchRow({
 export default function ReproScreen() {
   const insets = useSafeAreaInsets();
   const trueSheetRef = useRef<TrueSheet>(null);
-  const [state, setState] = useState<HarnessState>(withdrawalPreset);
+  const [state, setState] = useState<HarnessState>(webViewPreset);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [selectedMethodId, setSelectedMethodId] = useState<PayoutMethodId | null>(null);
-  const [payoutDestination, setPayoutDestination] = useState<string | null>(null);
+  const [reproUserId, setReproUserId] = useState(createReproUserId);
+  const [selectedMethodId, setSelectedMethodId] = useState<PayoutMethodId>('bank');
+  const payoutDestination = 'Bank Account';
 
   const appendLog = useCallback((label: string, detail: unknown) => {
     setLogs((current) => [
@@ -200,13 +189,14 @@ export default function ReproScreen() {
     ].slice(0, 80));
   }, []);
 
-  const loadUrl = useCallback(async () => {
+  const loadUrl = useCallback(async (nextUserId = reproUserId) => {
     setLoading(true);
     setError(null);
-    appendLog('reload', 'minting fresh Coinflow withdraw URL');
+    appendLog('reload', `minting fresh Coinflow withdraw URL for ${nextUserId}`);
 
     try {
-      const response = await fetch(`${getDevServerBaseUrl()}/api/coinflow-url`);
+      const params = new URLSearchParams({ userId: nextUserId });
+      const response = await fetch(`${getDevServerBaseUrl()}/api/coinflow-url?${params.toString()}`);
       const body = await response.json();
 
       if (!response.ok || !body.url) {
@@ -232,7 +222,7 @@ export default function ReproScreen() {
     } finally {
       setLoading(false);
     }
-  }, [appendLog, state.containerMode]);
+  }, [appendLog, reproUserId, state.containerMode]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -283,12 +273,19 @@ export default function ReproScreen() {
 
   const handleSelectMethod = (id: PayoutMethodId) => {
     setSelectedMethodId(id);
-    setPayoutDestination(methodDestination[id]);
   };
 
   const handleContinueWithdrawal = () => {
-    setState(currentFrontendPreset);
+    setState(webViewPreset);
     void loadUrl();
+  };
+
+  const handleResetUser = () => {
+    const nextUserId = createReproUserId();
+    setReproUserId(nextUserId);
+    setUrl(null);
+    appendLog('reset user', nextUserId);
+    void loadUrl(nextUserId);
   };
 
   const handleWebViewMessage = (event: WebViewMessageEvent) => {
@@ -379,14 +376,24 @@ export default function ReproScreen() {
           <Text style={styles.title}>Cash Out</Text>
           <Text style={styles.subtitle}>Coinflow withdrawal WebView repro</Text>
         </View>
-        <View style={styles.headerActions}>
-          <ControlButton label="Event Log" onPress={() => setShowDiagnostics(true)} />
-          <ControlButton label="Reload URL" onPress={loadUrl} />
-        </View>
       </View>
 
       <ScrollView style={styles.controls} contentContainerStyle={styles.controlsContent}>
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+        <View style={styles.group}>
+          <View style={styles.transferRow}>
+            <View>
+              <Text style={styles.groupTitle}>Session</Text>
+              <Text style={styles.methodSubtitle}>{reproUserId}</Text>
+            </View>
+          </View>
+          <View style={styles.row}>
+            <ControlButton label="Reload URL" onPress={() => void loadUrl()} />
+            <ControlButton label="Reset User" onPress={handleResetUser} />
+            <ControlButton label="Event Log" onPress={() => setShowDiagnostics(true)} />
+          </View>
+        </View>
 
         <View style={styles.withdrawalCard}>
           <Text style={styles.sectionEyebrow}>Withdrawal information</Text>
@@ -437,14 +444,6 @@ export default function ReproScreen() {
             ]}>
             <Text style={styles.primaryButtonText}>{loading ? 'Opening withdrawal...' : 'Withdraw'}</Text>
           </Pressable>
-        </View>
-
-        <View style={styles.group}>
-          <Text style={styles.groupTitle}>Presets</Text>
-          <View style={styles.row}>
-            <ControlButton label="Frontend current" onPress={() => setState(currentFrontendPreset)} />
-            <ControlButton label="Withdrawal" onPress={() => setState(withdrawalPreset)} />
-          </View>
         </View>
 
         <View style={styles.group}>
@@ -554,13 +553,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 12,
-  },
-  headerActions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'flex-end',
   },
   title: {
     color: '#172033',
