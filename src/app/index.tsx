@@ -56,7 +56,7 @@ const webViewPreset: HarnessState = {
 };
 
 const payoutMethods: { id: PayoutMethodId; title: string; subtitle: string }[] = [
-  { id: 'bank', title: 'Bank Account', subtitle: '2 - 5 Business days' },
+  { id: 'bank', title: 'Coinflow Withdrawal', subtitle: 'Bank account or debit card' },
 ];
 
 function createReproUserId() {
@@ -176,7 +176,7 @@ export default function ReproScreen() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [reproUserId, setReproUserId] = useState(createReproUserId);
   const [selectedMethodId, setSelectedMethodId] = useState<PayoutMethodId>('bank');
-  const payoutDestination = 'Bank Account';
+  const payoutDestination = 'Coinflow Withdrawal';
 
   const appendLog = useCallback((label: string, detail: unknown) => {
     setLogs((current) => [
